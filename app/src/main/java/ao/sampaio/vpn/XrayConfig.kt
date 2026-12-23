@@ -43,25 +43,22 @@ object XrayConfig {
     private fun outbound(p: Profile, socks: Socks?): JSONObject = when (p.type) {
         Type.SSH, Type.SSH_SSL -> {
             val s = requireNotNull(socks)
-            obj("protocol" to "socks", "settings" to obj("servers" to arr(obj(
-                "address" to "127.0.0.1", "port" to s.port,
-                "users" to arr(obj("user" to s.user, "pass" to s.pass))
-            ))))
-        }
-        Type.VLESS, Type.VMESS -> {
-            val user = obj("id" to p.secret)
-            if (p.type == Type.VLESS) user.put("encryption", "none") else user.put("security", "auto")
-            stream(p, obj(
-                "protocol" to p.type.name.lowercase(),
-                "settings" to obj("vnext" to arr(obj("address" to p.host, "port" to p.port, "users" to arr(user))))
+            obj("protocol" to "socks", "settings" to obj(
+                "address" to "127.0.0.1", "port" to s.port, "user" to s.user, "pass" to s.pass
             ))
         }
-        Type.TROJAN -> stream(p, obj("protocol" to "trojan", "settings" to obj("servers" to arr(
-            obj("address" to p.host, "port" to p.port, "password" to p.secret)
-        ))))
-        Type.SHADOWSOCKS -> obj("protocol" to "shadowsocks", "settings" to obj("servers" to arr(
-            obj("address" to p.host, "port" to p.port, "method" to p.method, "password" to p.secret)
+        Type.VLESS -> stream(p, obj("protocol" to "vless", "settings" to obj(
+            "address" to p.host, "port" to p.port, "id" to p.secret, "encryption" to "none"
         )))
+        Type.VMESS -> stream(p, obj("protocol" to "vmess", "settings" to obj(
+            "address" to p.host, "port" to p.port, "id" to p.secret, "security" to "auto"
+        )))
+        Type.TROJAN -> stream(p, obj("protocol" to "trojan", "settings" to obj(
+            "address" to p.host, "port" to p.port, "password" to p.secret
+        )))
+        Type.SHADOWSOCKS -> obj("protocol" to "shadowsocks", "settings" to obj(
+            "address" to p.host, "port" to p.port, "method" to p.method, "password" to p.secret
+        ))
         Type.HYSTERIA2 -> obj(
             "protocol" to "hysteria",
             "settings" to obj("version" to 2, "address" to p.host, "port" to p.port),
