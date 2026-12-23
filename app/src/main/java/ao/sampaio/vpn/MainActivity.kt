@@ -74,9 +74,14 @@ class MainActivity : Activity() {
         val topRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         topRow.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
         topRow.addView(ImageView(this).apply {
-            setImageResource(R.drawable.ic_shield)
+            setImageResource(R.mipmap.ic_launcher)
             adjustViewBounds = true
-        }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(8) })
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, outline: android.graphics.Outline) =
+                    outline.setRoundRect(0, 0, v.width, v.height, v.height / 4f)
+            }
+        }, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(8) })
         topRow.addView(label("Sampaio VPN Fast", 21f, Color.WHITE).apply { paint.isFakeBoldText = true })
         topRow.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
         topRow.addView(label("ⓘ", 20f, GREY).apply {

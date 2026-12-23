@@ -158,7 +158,7 @@ class SampaioVpnService : VpnService() {
             this, 1, Intent(this, SampaioVpnService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE
         )
         return Notification.Builder(this, "vpn")
-            .setSmallIcon(R.drawable.ic_shield)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Sampaio VPN")
             .setContentText("Serviço VPN ativo")
             .setContentIntent(open)
