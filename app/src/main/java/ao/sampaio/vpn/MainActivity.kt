@@ -3,9 +3,12 @@ package ao.sampaio.vpn
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -19,16 +22,22 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
+import android.widget.Toast
 import ao.sampaio.vpn.SampaioVpnService.State
 
 private val TEAL = Color.parseColor("#0F9D8A")
 private val DARK = Color.parseColor("#10232B")
 private val GREY = Color.parseColor("#8A9AA0")
 private val PAGE = Color.parseColor("#F2F5F6")
+
+/** Contacto do criador, mostrado em "Sobre" para quem receber a app. */
+private const val DEVELOPER_WHATSAPP = "244940875763"
+private const val DEVELOPER_TELEGRAM = ""
 
 class MainActivity : Activity() {
     private lateinit var store: Store
@@ -60,9 +69,22 @@ class MainActivity : Activity() {
         val header = column().apply {
             setBackgroundColor(DARK)
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(20), dp(16), dp(20), dp(20))
+            setPadding(dp(20), dp(14), dp(20), dp(20))
         }
-        header.addView(label("Sampaio VPN", 24f, Color.WHITE).apply { paint.isFakeBoldText = true })
+        val topRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        topRow.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
+        topRow.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_shield)
+            adjustViewBounds = true
+        }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(8) })
+        topRow.addView(label("Sampaio VPN Fast", 21f, Color.WHITE).apply { paint.isFakeBoldText = true })
+        topRow.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
+        topRow.addView(label("ⓘ", 20f, GREY).apply {
+            setPadding(dp(8), dp(4), dp(4), dp(4))
+            setOnClickListener { about() }
+            contentDescription = "Sobre"
+        })
+        header.addView(topRow, LinearLayout.LayoutParams(-1, -2))
         power = label("⏻", 48f, Color.WHITE).apply {
             gravity = Gravity.CENTER
             setOnClickListener { toggle() }
@@ -81,8 +103,7 @@ class MainActivity : Activity() {
         )
         action("+ Servidor") { edit(Profile(), true) }
         action("Importar") { importLink() }
-        action("DNS") { chooseDns() }
-        action("Apps") { chooseApps() }
+        action("Definições") { settingsMenu() }
 
         list = column().apply { setPadding(dp(12), dp(4), dp(12), dp(12)) }
         setContentView(column().apply {
@@ -277,19 +298,91 @@ class MainActivity : Activity() {
             }.show()
     }
 
+    private fun settingsMenu() {
+        AlertDialog.Builder(this).setTitle("Definições")
+            .setItems(arrayOf("DNS privado", "Aplicações com VPN", "Sobre / Contacto")) { _, which ->
+                when (which) { 0 -> chooseDns(); 1 -> chooseApps(); 2 -> about() }
+            }.show()
+    }
+
+    /** Todas as apps do telemóvel, para restringir a VPN a só algumas (vazio = todo o sistema). */
+    private fun installedApps(): List<ApplicationInfo> {
+        val manager = packageManager
+        return manager.getInstalledApplications(0)
+            .filter { it.packageName != packageName && manager.getLaunchIntentForPackage(it.packageName) != null }
+            .sortedBy { it.loadLabel(manager).toString().lowercase() }
+    }
+
     private fun chooseApps() {
-        val names = arrayOf("WhatsApp", "Telegram")
-        val packages = listOf(
-            listOf("com.whatsapp", "com.whatsapp.w4b"),
-            listOf("org.telegram.messenger", "org.telegram.messenger.web")
-        )
-        val checked = BooleanArray(names.size) { i -> packages[i].any { it in store.apps } }
-        AlertDialog.Builder(this).setTitle("Usar a VPN só nestas (nenhuma = todas)")
-            .setMultiChoiceItems(names, checked) { _, which, on -> checked[which] = on }
-            .setPositiveButton("Guardar") { _, _ ->
-                store.apps = packages.filterIndexed { i, _ -> checked[i] }.flatten().toSet()
+        val manager = packageManager
+        val apps = installedApps()
+        val checked = BooleanArray(apps.size) { apps[it].packageName in store.apps }
+
+        val search = field("Procurar app", "")
+        val rows = column()
+        val entries = apps.mapIndexed { i, info ->
+            val row = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(6), 0, dp(6))
+                setOnClickListener { check(this, !(getChildAt(2) as CheckBox).isChecked) }
             }
-            .setNegativeButton("Cancelar", null).show()
+            val box = CheckBox(this).apply { isChecked = checked[i]; setOnCheckedChangeListener { _, on -> checked[i] = on } }
+            row.addView(ImageView(this).apply { setImageDrawable(info.loadIcon(manager)) }, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(12) })
+            row.addView(label(info.loadLabel(manager).toString(), 15f, DARK), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(box)
+            Triple(row, info.loadLabel(manager).toString().lowercase(), box)
+        }
+        entries.forEach { rows.addView(it.first) }
+        search.addTextChangedListener(onChange { text ->
+            val q = text.lowercase()
+            entries.forEach { (row, name, _) -> row.visibility = if (q.isEmpty() || q in name) View.VISIBLE else View.GONE }
+        })
+        val content = column().apply { setPadding(dp(20), dp(8), dp(20), 0); addView(search); addView(rows) }
+
+        val d = AlertDialog.Builder(this).setTitle("VPN só nestas apps (nenhuma = todo o sistema)")
+            .setView(ScrollView(this).apply { addView(content) })
+            .setPositiveButton("Guardar", null)
+            .setNegativeButton("Cancelar", null)
+            .show()
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            store.apps = apps.filterIndexed { i, _ -> checked[i] }.map { it.packageName }.toSet()
+            d.dismiss()
+        }
+    }
+
+    private fun check(row: LinearLayout, on: Boolean) { (row.getChildAt(2) as CheckBox).isChecked = on }
+
+    private fun onChange(run: (String) -> Unit) = object : android.text.TextWatcher {
+        override fun afterTextChanged(s: android.text.Editable?) = run(s.toString())
+        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+    }
+
+    private fun open(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(this, "Não tens essa app instalada", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun about() {
+        val body = column().apply {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(label("Sampaio VPN Fast", 17f, DARK).apply { paint.isFakeBoldText = true })
+            addView(label("Criado por Eliote Gaspar Sampaio.", 14f, GREY).apply { setPadding(0, dp(4), 0, dp(16)) })
+            addView(Button(this@MainActivity).apply {
+                text = "Contactar via WhatsApp"; isAllCaps = false
+                setOnClickListener { open("https://wa.me/$DEVELOPER_WHATSAPP") }
+            })
+            if (DEVELOPER_TELEGRAM.isNotEmpty()) addView(Button(this@MainActivity).apply {
+                text = "Contactar via Telegram"; isAllCaps = false
+                setOnClickListener { open("https://t.me/$DEVELOPER_TELEGRAM") }
+            })
+        }
+        AlertDialog.Builder(this).setTitle("Sobre")
+            .setView(ScrollView(this).apply { addView(body) })
+            .setPositiveButton("Fechar", null).show()
     }
 
     private fun toggle() {
