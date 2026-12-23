@@ -28,6 +28,11 @@ class Store(context: Context) {
         get() = prefs.getString("selected", "")!!
         set(v) = prefs.edit().putString("selected", v).apply()
 
+    /** Apps escolhidas para usar a VPN; vazio significa todas. */
+    var apps: Set<String>
+        get() = prefs.getStringSet("apps", emptySet())!!.toSet()
+        set(v) = prefs.edit().putStringSet("apps", v).apply()
+
     var dns: String
         get() = prefs.getString("dns", "https://1.1.1.1/dns-query")!!
         set(v) = prefs.edit().putString("dns", v).apply()

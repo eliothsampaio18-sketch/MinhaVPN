@@ -79,7 +79,13 @@ class SampaioVpnService : VpnService() {
             builder.addRoute("0.0.0.0", 0).addAddress("fd00::2", 126).addRoute("::", 0).addDnsServer("10.10.10.1")
         }
         // A própria app fica fora do túnel, para o motor conseguir chegar ao servidor
-        builder.addDisallowedApplication(packageName)
+        // Com apps escolhidas, só essas entram (e a Sampaio VPN já fica de fora)
+        if (store.apps.isEmpty()) {
+            builder.addDisallowedApplication(packageName)
+        } else {
+            val added = store.apps.count { runCatching { builder.addAllowedApplication(it) }.isSuccess }
+            require(added > 0) { "A app escolhida não está instalada" }
+        }
         val descriptor = requireNotNull(builder.establish()) { "O Android não autorizou a VPN" }
         tun = descriptor
 

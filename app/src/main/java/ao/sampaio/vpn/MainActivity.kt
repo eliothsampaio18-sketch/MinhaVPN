@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var traffic: TextView
     private lateinit var list: LinearLayout
+    private var fileTarget: EditText? = null
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
@@ -80,7 +81,8 @@ class MainActivity : Activity() {
         )
         action("+ Servidor") { edit(Profile(), true) }
         action("Importar") { importLink() }
-        action("DNS privado") { chooseDns() }
+        action("DNS") { chooseDns() }
+        action("Apps") { chooseApps() }
 
         list = column().apply { setPadding(dp(12), dp(4), dp(12), dp(12)) }
         setContentView(column().apply {
@@ -228,7 +230,18 @@ class MainActivity : Activity() {
         val input = field("vless://, vmess://, trojan://, ss://, hysteria2:// ou WireGuard", "",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
         input.minLines = 4
-        dialog("Importar configuração", input) {
+        fileTarget = input
+        val pick = Button(this).apply {
+            text = "Abrir ficheiro .conf"
+            isAllCaps = false
+            setOnClickListener {
+                startActivityForResult(
+                    Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 3
+                )
+            }
+        }
+        val content = column().apply { addView(input); addView(pick) }
+        dialog("Importar configuração", content) {
             try {
                 val p = Links.parse(input.text.toString())
                 store.save(p)
@@ -264,6 +277,21 @@ class MainActivity : Activity() {
             }.show()
     }
 
+    private fun chooseApps() {
+        val names = arrayOf("WhatsApp", "Telegram")
+        val packages = listOf(
+            listOf("com.whatsapp", "com.whatsapp.w4b"),
+            listOf("org.telegram.messenger", "org.telegram.messenger.web")
+        )
+        val checked = BooleanArray(names.size) { i -> packages[i].any { it in store.apps } }
+        AlertDialog.Builder(this).setTitle("Usar a VPN só nestas (nenhuma = todas)")
+            .setMultiChoiceItems(names, checked) { _, which, on -> checked[which] = on }
+            .setPositiveButton("Guardar") { _, _ ->
+                store.apps = packages.filterIndexed { i, _ -> checked[i] }.flatten().toSet()
+            }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
     private fun toggle() {
         if (SampaioVpnService.state != State.OFF) {
             startService(Intent(this, SampaioVpnService::class.java).setAction(SampaioVpnService.STOP))
@@ -281,6 +309,16 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 1 && resultCode == RESULT_OK) connect()
+        val uri = data?.data
+        if (requestCode == 3 && resultCode == RESULT_OK && uri != null) {
+            runCatching {
+                contentResolver.openInputStream(uri)!!.use { stream ->
+                    val buffer = CharArray(20_000)
+                    val count = stream.reader().read(buffer)
+                    fileTarget?.setText(String(buffer, 0, maxOf(count, 0)))
+                }
+            }.onFailure { SampaioVpnService.error = "não foi possível ler o ficheiro" }
+        }
     }
 
     private fun connect() {

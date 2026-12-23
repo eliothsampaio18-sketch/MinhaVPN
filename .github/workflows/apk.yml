@@ -39,8 +39,12 @@ jobs:
           for f in "$GITHUB_WORKSPACE"/app/build/configs/*.json; do
             echo "== $(basename "$f")"
             jq 'del(.inbounds)' "$f" > /tmp/c.json
-            /tmp/xray-bin run -test -c /tmp/c.json
+            if ! /tmp/xray-bin run -test -c /tmp/c.json > /tmp/out.txt 2>&1; then
+              echo "::error::$(basename "$f"): $(tail -c 600 /tmp/out.txt | tr '\n' ' ')"
+              failed=1
+            fi
           done
+          [ -z "${failed:-}" ]
       - uses: actions/upload-artifact@v4
         with:
           name: SampaioVPN-apk
