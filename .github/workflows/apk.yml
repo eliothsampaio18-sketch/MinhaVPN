@@ -9,14 +9,38 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: sampaio-debug-keystore-v1
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.11.1
-      - run: gradle assembleDebug
+      - name: Descarregar o motor Xray
+        run: |
+          mkdir -p app/libs
+          curl -fsSL -o app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.22/libv2ray.aar
+      # A mesma assinatura em todas as compilações, para atualizar sem desinstalar
+      - id: key
+        uses: actions/cache@v4
+        with:
+          path: app/debug.keystore
+          key: debug-keystore-v1
+      - if: steps.key.outputs.cache-hit != 'true'
+        run: >
+          keytool -genkeypair -keystore app/debug.keystore -storepass android -keypass android
+          -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Sampaio VPN"
+      - run: gradle testDebugUnitTest assembleDebug
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Validar as configurações com o Xray
+        run: |
+          git init -q /tmp/xray && cd /tmp/xray
+          git fetch -q --depth 1 https://github.com/XTLS/Xray-core.git cb0b20ee851d7fd68a903756b0c6ae3cd6486349
+          git checkout -q FETCH_HEAD && go build -o /tmp/xray-bin ./main
+          for f in "$GITHUB_WORKSPACE"/app/build/configs/*.json; do
+            echo "== $(basename "$f")"
+            jq 'del(.inbounds)' "$f" > /tmp/c.json
+            /tmp/xray-bin run -test -c /tmp/c.json
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: SampaioVPN-apk

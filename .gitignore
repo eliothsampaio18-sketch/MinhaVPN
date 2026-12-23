@@ -2,3 +2,5 @@
 *.key
 build/
 .gradle/
+app/libs/
+*.keystore

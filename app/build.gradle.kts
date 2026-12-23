@@ -4,28 +4,34 @@ plugins {
 }
 
 android {
-    namespace = "ao.eliote.minhavpn"
+    namespace = "ao.sampaio.vpn"
     compileSdk = 36
 
     defaultConfig {
         applicationId = "ao.sampaio.vpn"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 35
         versionCode = 2
         versionName = "2.0"
+        // Só os processadores de telemóveis: APK bem mais pequeno
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+    val key = file("debug.keystore")
+    if (key.exists()) {
+        signingConfigs.getByName("debug") { storeFile = key }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-        isCoreLibraryDesugaringEnabled = true
     }
     kotlinOptions { jvmTarget = "17" }
+    packaging { resources.excludes += "META-INF/**" }
 }
 
 dependencies {
-    implementation("com.wireguard.android:tunnel:1.0.20260102")
-    implementation("androidx.annotation:annotation:1.9.1")
-    implementation("androidx.collection:collection:1.4.5")
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    implementation(files("libs/libv2ray.aar"))
+    implementation("com.github.mwiede:jsch:2.28.9")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.80")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
